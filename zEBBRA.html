@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zebrafish Embryonic & Adult Development 3D Simulation</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+
+<style>
+:root {
+--bg-color: #030712;
+--panel-bg: rgba(10, 25, 47, 0.85);
+--panel-border: rgba(0, 212, 255, 0.25);
+--accent-cyan: #00d4ff;
+--accent-green: #39ff14;
+--accent-pink: #ff007f;
+--text-main: #f1f5f9;
+--text-muted: #94a3b8;
+}
+
+* {
+box-sizing: border-box;
+margin: 0;
+padding: 0;
+user-select: none;
+}
+
+body {
+background-color: var(--bg-color);
+color: var(--text-main);
+font-family: 'Inter', sans-serif;
+overflow: hidden;
+height: 100vh;
+width: 100vw;
+}
+
+#canvas-container {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+z-index: 1;
+}
+
+#ui-global-layer {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+z-index: 10;
+pointer-events: none;
+display: grid;
+grid-template-columns: 440px 1fr 360px;
+grid-template-rows: auto 1fr auto;
+padding: 24px;
+gap: 20px;
+}
+
+.hud-panel {
+pointer-events: auto;
+background: var(--panel-bg);
+border: 1px solid var(--panel-border);
+border-radius: 12px;
+padding: 24px;
+backdrop-filter: blur(16px);
+-webkit-backdrop-filter: blur(16px);
+box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.6);
+font-family: 'JetBrains Mono', monospace;
+transition: border-color 0.3s, box-shadow 0.3s;
+max-height: 100%;
+display: flex;
+flex-direction: column;
+overflow: hidden;
+}
+
+.hud-panel:hover {
+border-color: rgba(0, 212, 255, 0.45);
+box-shadow: 0 12px 40px 0 rgba(0, 212, 255, 0.15);
+}
+
+#left-column-wrapper {
+grid-column: 1;
+grid-row: 1 / span 2;
+display: flex;
+flex-direction: column;
+gap: 20px;
+height: calc(100vh - 160px);
+}
+
+#right-column-wrapper {
+grid-column: 3;
+grid-row: 1 / span 2;
+height: calc(100vh - 160px);
+}
+
+#bottom-row-wrapper {
+grid-column: 1 / span 3;
+grid-row: 3;
+width: 100%;
+}
+
+#header-panel {
+flex-shrink: 0;
+}
+
+h1 {
+font-size: 1.25rem;
+font-weight: 700;
+letter-spacing: 1px;
+color: var(--accent-cyan);
+margin-bottom: 4px;
+text-transform: uppercase;
+}
+
+.subtitle {
+font-size: 0.7rem;
+color: var(--text-muted);
+margin-bottom: 16px;
+text-transform: uppercase;
+letter-spacing: 0.5px;
+}
+
+.time-display {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 12px;
+background: rgba(2, 6, 23, 0.5);
+padding: 12px;
+border-radius: 6px;
+border-left: 3px solid var(--accent-cyan);
+}
+
+.metric {
+display: flex;
+flex-direction: column;
+}
+
+.metric-label {
+font-size: 0.65rem;
+color: var(--text-muted);
+text-transform: uppercase;
+margin-bottom: 2px;
+}
+
+.metric-value {
+font-size: 1.1rem;
+font-weight: 700;
+color: #ffffff;
+}
+
+#info-panel {
+flex-grow: 1;
+overflow-y: auto;
+}
+
+.section-title {
+font-size: 0.75rem;
+color: var(--accent-cyan);
+border-bottom: 1px solid var(--panel-border);
+padding-bottom: 6px;
+margin: 18px 0 10px 0;
+text-transform: uppercase;
+letter-spacing: 0.5px;
+font-weight: 700;
+}
+
+.section-title:first-of-type {
+margin-top: 0;
+}
+
+.description {
+font-size: 0.8rem;
+line-height: 1.6;
+color: #cbd5e1;
+font-family: 'Inter', sans-serif;
+margin-bottom: 4px;
+}
+
+.tag-container {
+display: flex;
+flex-wrap: wrap;
+gap: 6px;
+margin-top: 6px;
+}
+
+.tag {
+font-size: 0.7rem;
+background: rgba(0, 212, 255, 0.08);
+border: 1px solid rgba(0, 212, 255, 0.2);
+padding: 6px 10px;
+border-radius: 6px;
+color: #cbd5e1;
+}
+
+.tag.active {
+background: rgba(0, 212, 255, 0.15);
+border-color: var(--accent-cyan);
+color: #ffffff;
+box-shadow: 0 0 10px rgba(0, 212, 255, 0.15);
+}
+
+.pathway-scroll-box {
+overflow-y: auto;
+flex-grow: 1;
+padding-right: 4px;
+}
+
+.pathway-row {
+display: flex;
+align-items: center;
+justify-content: space-between;
+margin-bottom: 8px;
+background: rgba(2, 6, 23, 0.4);
+padding: 10px 14px;
+border-radius: 6px;
+border-right: 4px solid transparent;
+}
+
+.pathway-name {
+font-size: 0.75rem;
+font-weight: 500;
+color: #e2e8f0;
+}
+
+.pathway-status {
+font-size: 0.7rem;
+padding: 2px 6px;
+border-radius: 4px;
+text-transform: uppercase;
+font-weight: 700;
+}
+
+#timeline-container {
+height: 100px;
+padding: 20px 40px;
+display: flex;
+align-items: center;
+}
+
+.timeline-track {
+position: relative;
+width: 100%;
+height: 6px;
+background: rgba(255, 255, 255, 0.08);
+border-radius: 4px;
+}
+
+.timeline-progress {
+position: absolute;
+left: 0;
+top: 0;
+height: 100%;
+width: 0%;
+background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
+border-radius: 4px;
+box-shadow: 0 0 14px var(--accent-cyan);
+transition: width 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.timeline-nodes {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+display: flex;
+justify-content: space-between;
+}
+
+.node {
+position: relative;
+top: -5px;
+width: 16px;
+height: 16px;
+background: #0f172a;
+border: 2px solid var(--text-muted);
+border-radius: 50%;
+cursor: pointer;
+transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+transform: translateX(-50%);
+}
+
+.node:first-child { transform: translateX(0); }
+.node:last-child { transform: translateX(-100%); }
+
+.node.active, .node:hover {
+border-color: var(--accent-cyan);
+background: var(--accent-cyan);
+box-shadow: 0 0 14px var(--accent-cyan);
+transform: translateX(-50%) scale(1.25);
+}
+.node:first-child.active, .node:first-child:hover { transform: translateX(0) scale(1.25); }
+.node:last-child.active, .node:last-child:hover { transform: translateX(-100%) scale(1.25); }
+
+.node-label {
+position: absolute;
+top: -24px;
+left: 50%;
+transform: translateX(-50%);
+font-size: 0.65rem;
+white-space: nowrap;
+color: var(--text-muted);
+transition: color 0.3s;
+font-weight: 600;
+letter-spacing: 0.3px;
+}
+
+.node.active .node-label, .node:hover .node-label {
+color: var(--accent-cyan);
+}
+
+.node-time {
+position: absolute;
+top: 22px;
+left: 50%;
+transform: translateX(-50%);
+font-size: 0.6rem;
+color: var(--text-muted);
+white-space: nowrap;
+}
+
+.embryo-3d-label {
+position: absolute;
+color: #ffffff;
+font-family: 'JetBrains Mono', monospace;
+font-size: 0.7rem;
+background: rgba(3, 7, 18, 0.9);
+border: 1px solid var(--accent-cyan);
+padding: 5px 10px;
+border-radius: 5px;
+pointer-events: none;
+white-space: nowrap;
+z-index: 5;
+display: flex;
+align-items: center;
+gap: 8px;
+box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 10px rgba(0, 212, 255, 0.15);
+transition: opacity 0.2s ease;
+}
+
+.embryo-3d-label::before {
+content: '';
+width: 6px;
+height: 6px;
+background: var(--accent-green);
+border-radius: 50%;
+display: inline-block;
+box-shadow: 0 0 6px var(--accent-green);
+}
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(0, 212, 255, 0.15); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-cyan); }
+
+@media (max-width: 1100px) {
+#ui-global-layer { grid-template-columns: 380px 1fr; }
+#right-column-wrapper { display: none; }
+#bottom-row-wrapper { grid-column: 1 / span 2; }
+}
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="labels-overlay-container"></div>
+
+<div id="ui-global-layer">
+<div id="left-column-wrapper">
+<div class="hud-panel" id="header-panel">
+<h1>Zebrafish Embryogenesis & Ontogeny</h1>
+<div class="subtitle">3D Real-Time Biosimulation Engine</div>
+<div class="time-display">
+<div class="metric">
+<span class="metric-label">Developmental Age</span>
+<span class="metric-value" id="hud-hpf">0.00 hpf</span>
+</div>
+<div class="metric">
+<span class="metric-label">Epoch Period</span>
+<span class="metric-value" id="hud-dpf">0.00 dpf</span>
+</div>
+</div>
+</div>
+
+<div class="hud-panel" id="info-panel">
+<div class="section-title">Current Life Stage</div>
+<h2 id="stage-name" style="color: #ffffff; font-size: 1.15rem; margin-bottom: 10px; font-family: 'Inter', sans-serif; font-weight:600;">Fertilized Egg</h2>
+<p class="description" id="stage-desc">Initializing biological morphology tracking systems...</p>
+<div class="section-title">Active Morphogenetic Processes</div>
+<p class="description" id="process-desc">Cellular differentiation mapping profiles.</p>
+<div class="section-title">Visible Anatomical Structures</div>
+<div class="tag-container" id="anatomy-tags"></div>
+</div>
+</div>
+
+<div></div>
+
+<div id="right-column-wrapper">
+<div class="hud-panel" id="signaling-panel" style="height:100%;">
+<div class="section-title">Molecular Pathway Express</div>
+<div class="pathway-scroll-box" id="pathways-container"></div>
+<div class="section-title" style="margin-top:20px;">Micro-Environmental Stats</div>
+<div style="font-size: 0.75rem; line-height: 1.8; color: #cbd5e1;">
+<div style="display:flex; justify-content:space-between; margin-bottom: 4px;"><span>Chorion Permeability:</span><span id="hud-chorion-status" style="color:var(--accent-green)">Optimal Range</span></div>
+<div style="display:flex; justify-content:space-between; margin-bottom: 4px;"><span>Fluid Dynamics Viscosity:</span><span>1.002 mPa·s</span></div>
+<div style="display:flex; justify-content:space-between;"><span>Bioluminescent Core Index:</span><span id="bio-index" style="color:var(--accent-cyan)">0.45</span></div>
+</div>
+</div>
+</div>
+
+<div id="bottom-row-wrapper">
+<div class="hud-panel" id="timeline-container">
+<div class="timeline-track">
+<div class="timeline-progress" id="timeline-progress"></div>
+<div class="timeline-nodes" id="timeline-nodes"></div>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+// --- DATA DICTIONARY SYSTEM ---
+const developmentalStages = [
+{ id: 0, name: "Fertilized Egg", hpfRange: "0 – 0.75 hpf", dpf: "0.00 dpf", sysName: "zygote", desc: "Following fertilization, the non-yolky cytoplasm streams toward the animal pole to form the prominent blastodisc cap resting atop a massive, spherical yolk cell.", process: "Cortical reaction, cytoplasmic segregation, and establishment of initial animal-vegetal axis polarity.", anatomy: ["Chorion", "Blastodisc", "Yolk"], signaling: { BMP: "Low Express", Wnt: "Latent State", FGF: "Low Express", Hedgehog: "Inactive", "Retinoic Acid": "Inactive" } },
+{ id: 1, name: "Cleavage Stage", hpfRange: "0.75 – 2.25 hpf", dpf: "0.05 dpf", sysName: "cleavage", desc: "Rapid synchronous divisions occur without structural growth. Blastomeres branch cleanly forming an instanced, packed cluster over the yolk.", process: "Rapid mitotic cell cycles without growth phases. Active cleavage furrowing driven by contractile actomyosin rings.", anatomy: ["Chorion", "Blastomeres", "Yolk"], signaling: { BMP: "Low Express", Wnt: "Activating Core", FGF: "Low Express", Hedgehog: "Inactive", "Retinoic Acid": "Inactive" } },
+{ id: 2, name: "Blastula Stage", hpfRange: "2.25 – 5.25 hpf", dpf: "0.15 dpf", sysName: "blastula", desc: "Conspicuous high blastoderm transitions into a flattened sphere. The Yolk Syncytial Layer (YSL) forms as marginal blastomeres collapse into the underlying yolk matrix.", process: "Mid-Blastula Transition (MBT) triggers zygotic transcription. Epiboly initiates, thinning out and driving cells downward over the yolk sphere.", anatomy: ["Chorion", "Blastomeres", "Yolk Syncytial Layer (YSL)", "Yolk"], signaling: { BMP: "Gradient Modulated", Wnt: "Dorsal Active", FGF: "Induced State", Hedgehog: "Low Express", "Retinoic Acid": "Low Express" } },
+{ id: 3, name: "Gastrula Stage", hpfRange: "5.25 – 10 hpf", dpf: "0.30 dpf", sysName: "gastrula", desc: "Active coordinate cell migration is marked by involution, convergence, and extension. The germ ring thickens to form the embryonic shield on the dorsal side.", process: "Axis determination, cell migration during gastrulation, formation of three primary germ layers.", anatomy: ["Chorion", "Germ Ring", "Yolk Syncytial Layer (YSL)", "Yolk"], signaling: { BMP: "High Ventral", Wnt: "High Posterior", FGF: "High Margin", Hedgehog: "Activating Core", "Retinoic Acid": "AP Gradient Mod" } },
+{ id: 4, name: "Segmentation Stage", hpfRange: "10 – 24 hpf", dpf: "0.70 dpf", sysName: "segmentation", desc: "The embryonic axis stretches into an anatomical vertebrate structure wrapped around the yolk mass. Metameric paraxial mesoderm blocks compress into diagnostic chevron patterns along a clear central notochord axis.", process: "Progressive formation of distinct chevron-shaped somites, neural tube formation, explicit micro-invagination of anterior optic vesicles.", anatomy: ["Optic Vesicle", "Notochord", "Chevron Somites", "Neural Tube", "Yolk"], signaling: { BMP: "Regulated Dorsal", Wnt: "High Tailbud", FGF: "Segmentation Clock", Hedgehog: "High Ventral Mid", "Retinoic Acid": "High Hindbrain" } },
+{ id: 5, name: "Pharyngula Stage", hpfRange: "24 – 48 hpf", dpf: "1.20 dpf", sysName: "pharyngula", desc: "The embryo straightens out over the yolk extension. Brain regions show a clear Midbrain-Hindbrain Boundary (MHB) constriction, and the auditory vesicle gains two stone-like otoliths.", process: "Aortic arch routing, active neural crest migration mapping dorsal/ventral melanophore stripes, structural chondrification of pharyngeal arches.", anatomy: ["Midbrain-Hindbrain Boundary", "Otoliths", "Yolk Sac Extension", "Optic Lens", "Linear Heart Tube", "Chevron Somites"], signaling: { BMP: "Localized Focus", Wnt: "Neural Complex", FGF: "Organ Organizer", Hedgehog: "Myogenesis Focus", "Retinoic Acid": "Organogenesis Reg" } },
+{ id: 6, name: "Hatching Period", hpfRange: "48 – 72 hpf", dpf: "2.50 dpf", sysName: "hatching", desc: "The embryo hatches enzymatically. The head straightens completely, the linear heart loops structurally into a separate atrium and ventricle, and true pectoral fin paddles erupt.", process: "Enzymatic capsule degradation, independent head-detachment extension, muscular caudal flexion loops, and cardiac chamber segmentation.", anatomy: ["Pectoral Fin Paddles", "Cardiac Atrium", "Cardiac Ventricle", "Median Fin Fold", "Swim Bladder", "Yolk Sac Extension"], signaling: { BMP: "Skeletal Primary", Wnt: "Growth Pattern", FGF: "Fin/Branchial Act", Hedgehog: "Vertebral Path", "Retinoic Acid": "Visceral Maturation" } },
+{ id: 7, name: "Larval Period", hpfRange: "3 – 25 dpf", dpf: "10.0 dpf", sysName: "larva", desc: "The mouth breaks wide open with fully functional jaw articulation. The yolk is fully absorbed as a gas-filled swim bladder vesicle inflates dorsally to regulate neutral buoyancy.", process: "Exogenous predatory hunting, lateral line neuromast mechanoreception, and continuous homocercal caudal fin transition.", anatomy: ["Functional Articulated Jaw", "Inflated Swim Bladder", "Intestinal Tract", "Pigmented Mobile Eyes", "Lateral Line Neuromasts"], signaling: { BMP: "Tissue Remodel", Wnt: "Homeostatic Envir", FGF: "Regenerative Cap", Hedgehog: "Maintenance Path", "Retinoic Acid": "Sensory Modulation" } },
+{ id: 8, name: "Adult Stage", hpfRange: "90+ dpf", dpf: "90.0 dpf", sysName: "adult", desc: "Fully mature rayed teleost displaying sexual dimorphism. The skin features a highly structured pattern composed of exactly five parallel horizontal blue/silver striping layers.", process: "Ossified spine configuration, full gametogenesis activity, and iridophore/melanophore mosaic horizontal alignment.", anatomy: ["Five Horizontal Stripes", "Ossified Vertebral Spine", "Dorsal Fin", "Anal Fin", "Homocercal Caudal Fin", "Paired Pelvic Fins"], signaling: { BMP: "Ossification Loop", Wnt: "Tissue Homeostasis", FGF: "Scale Regeneration", Hedgehog: "Somatic Maintenance", "Retinoic Acid": "Gamete Regulation" } }
+];
+
+// --- GLOBAL MATRIX ARCHITECTURE ---
+let currentStageIndex = 0;
+let scene, camera, renderer, embryoGroup, bodyGroup;
+let particleSystem, signalingRing;
+
+// Morph System Global Declarations
+let zygote, blastodiscCap, cells, blastula, ysl, somites, segmentationAxis, segmentationOptic, chorionMesh;
+// Pharyngula elements
+let pharMHB, pharOtoliths, pharYolkExt, pharHeartTube;
+// Hatching & Larval Elements
+let hatchAtrium, hatchVentricle, hatchFinPaddles, hatchJaw, fishBody, fishFinFold, fishYolkSac, fishSwimBladder;
+// Adult elements
+let adultGroup, adultBody, adultDorsal, adultAnal, adultCaudal, adultPectoralL, adultPectoralR, adultPelvicL, adultPelvicR;
+
+const pathwayColors = { High: "#39ff14", Medium: "#ff9900", Low: "#00d4ff", Inactive: "#475569", Active: "#39ff14", Peak: "#ff007f", Regulated: "#00d4ff", Gradient: "#ff9900", Localized: "#39ff14", Elevated: "#ff007f", Core: "#39ff14", Focus: "#ff9900", Induced: "#39ff14", Ossification: "#ff007f" };
+const labelProjectorVector = new THREE.Vector3();
+
+function initApp() {
+createTimelineUI();
+updateStageHUD(0);
+init3D();
+animate();
+window.addEventListener('resize', onWindowResize, false);
+}
+
+function createTimelineUI() {
+const track = document.getElementById('timeline-nodes');
+developmentalStages.forEach((stage, index) => {
+const node = document.createElement('div');
+node.className = `node ${index === 0 ? 'active' : ''}`;
+node.id = `node-${index}`;
+node.onclick = () => selectStage(index);
+
+const label = document.createElement('div');
+label.className = 'node-label';
+label.innerText = stage.name;
+
+const time = document.createElement('div');
+time.className = 'node-time';
+time.innerText = stage.hpfRange.split(' ')[0] + (index >= 7 ? " d" : " h");
+
+node.appendChild(label);
+node.appendChild(time);
+track.appendChild(node);
+});
+updateTimelineProgressBar(0);
+}
+
+function updateTimelineProgressBar(index) {
+const progress = document.getElementById('timeline-progress');
+progress.style.width = `${(index / (developmentalStages.length - 1)) * 100}%`;
+}
+
+function selectStage(index) {
+document.querySelectorAll('.node').forEach(n => n.classList.remove('active'));
+const currentNode = document.getElementById(`node-${index}`);
+if (currentNode) currentNode.classList.add('active');
+
+currentStageIndex = index;
+updateStageHUD(index);
+updateTimelineProgressBar(index);
+setStageSystem(developmentalStages[index].sysName);
+}
+
+function updateStageHUD(index) {
+const stage = developmentalStages[index];
+document.getElementById('hud-hpf').innerText = stage.hpfRange;
+document.getElementById('hud-dpf').innerText = stage.dpf;
+document.getElementById('stage-name').innerText = stage.name;
+document.getElementById('stage-desc').innerText = stage.desc;
+document.getElementById('process-desc').innerText = stage.process;
+document.getElementById('bio-index').innerText = (0.35 + (index * 0.08)).toFixed(2);
+
+const tagsContainer = document.getElementById('anatomy-tags');
+tagsContainer.innerHTML = '';
+stage.anatomy.forEach(item => {
+const tag = document.createElement('div');
+tag.className = 'tag active';
+tag.innerText = item;
+tagsContainer.appendChild(tag);
+});
+
+const pathContainer = document.getElementById('pathways-container');
+pathContainer.innerHTML = '';
+for (const [key, val] of Object.entries(stage.signaling)) {
+const row = document.createElement('div');
+row.className = 'pathway-row';
+let keyword = val.split(' ')[0];
+let borderHex = pathwayColors[keyword] || "#00d4ff";
+row.style.borderRightColor = borderHex;
+
+const nameSpan = document.createElement('span');
+nameSpan.className = 'pathway-name';
+nameSpan.innerText = key;
+
+const statusSpan = document.createElement('span');
+statusSpan.className = 'pathway-status';
+statusSpan.innerText = val;
+statusSpan.style.color = borderHex;
+
+row.appendChild(nameSpan);
+row.appendChild(statusSpan);
+pathContainer.appendChild(row);
+}
+
+renderScreenSpaceLabels(stage.anatomy);
+}
+
+// --- CORE 3D BIOSIMULATION PIPELINE ---
+function init3D() {
+const container = document.getElementById('canvas-container');
+scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x030712, 0.04);
+
+camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 7.5);
+
+renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+container.appendChild(renderer.domElement);
+
+const ambientLight = new THREE.AmbientLight(0x0a1935, 2.5);
+scene.add(ambientLight);
+
+const keyLight = new THREE.DirectionalLight(0x00d4ff, 3.0);
+keyLight.position.set(5, 6, 4);
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0x39ff14, 2.0);
+rimLight.position.set(-6, -4, -3);
+scene.add(rimLight);
+
+embryoGroup = new THREE.Group();
+scene.add(embryoGroup);
+
+bodyGroup = new THREE.Group();
+embryoGroup.add(bodyGroup);
+
+buildEmbryoFramework();
+buildMicroEnvironmentSystem();
+
+selectStage(0);
+}
+
+// --- DEVELOPMENTAL GEOMETRY GENERATION ---
+function buildEmbryoFramework() {
+const dummy = new THREE.Object3D();
+
+// TRANS-LUCENT GLOBAL CHORION MEMBRANE
+const chorionGeo = new THREE.SphereGeometry(2.4, 48, 48);
+const chorionMat = new THREE.MeshPhysicalMaterial({
+color: 0x00d4ff, transparent: true, opacity: 0.15, roughness: 0.08,
+transmission: 0.8, ior: 1.2, side: THREE.DoubleSide, depthWrite: false
+});
+chorionMesh = new THREE.Mesh(chorionGeo, chorionMat);
+embryoGroup.add(chorionMesh);
+
+// 1. ZYGOTE BASELINE CORE
+const zygoteGeo = new THREE.SphereGeometry(1.25, 64, 64);
+const zygoteMat = new THREE.MeshPhysicalMaterial({
+color: 0xffb347, roughness: 0.35, transmission: 0.4, transparent: true, opacity: 0.9
+});
+zygote = new THREE.Mesh(zygoteGeo, zygoteMat);
+bodyGroup.add(zygote);
+
+// Blastodisc Cap Overlay
+const capGeo = new THREE.SphereGeometry(1.25, 64, 64, 0, Math.PI * 2, 0, Math.PI * 0.45);
+const capMat = new THREE.MeshStandardMaterial({
+color: 0xe8f1ff, transparent: true, opacity: 0.95, emissive: 0x112244
+});
+blastodiscCap = new THREE.Mesh(capGeo, capMat);
+blastodiscCap.position.y = 0.55;
+bodyGroup.add(blastodiscCap);
+
+// 2. CLEAVAGE INSTANCED SYSTEM
+const cellCount = 64;
+const cellGeo = new THREE.SphereGeometry(0.12, 16, 16);
+const cellMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+cells = new THREE.InstancedMesh(cellGeo, cellMat, cellCount);
+for (let i = 0; i < cellCount; i++) {
+let angle = Math.random() * Math.PI * 2;
+let radius = Math.random() * 0.35;
+dummy.position.set(Math.cos(angle) * radius, 0.8 + Math.random() * 0.2, Math.sin(angle) * radius);
+dummy.updateMatrix();
+cells.setMatrixAt(i, dummy.matrix);
+}
+bodyGroup.add(cells);
+
+// 3. BLASTULA & GASTRULA TRANSITIONS
+const blastulaGeo = new THREE.SphereGeometry(1.2, 64, 64);
+const blastulaMat = new THREE.MeshStandardMaterial({ color: 0xe6f7ff, transparent: true, opacity: 0.85, roughness: 0.2 });
+blastula = new THREE.Mesh(blastulaGeo, blastulaMat);
+bodyGroup.add(blastula);
+
+ysl = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.03, 16, 100), new THREE.MeshBasicMaterial({ color: 0x00d4ff, transparent: true, opacity: 0.6 }));
+ysl.rotation.x = Math.PI / 2;
+bodyGroup.add(ysl);
+
+// 4. SEGMENTATION INFRASTRUCTURE
+const segmentationGroup = new THREE.Group();
+const notoCurve = new THREE.CatmullRomCurve3([
+new THREE.Vector3(0, 1.3, 0.1),
+new THREE.Vector3(0, 0.4, 0.4),
+new THREE.Vector3(0, -0.4, 0.3),
+new THREE.Vector3(0, -1.3, -0.1)
+]);
+segmentationAxis = new THREE.Mesh(new THREE.TubeGeometry(notoCurve, 40, 0.08, 12, false), new THREE.MeshStandardMaterial({ color: 0x00d4ff, transparent: true, opacity: 0.8 }));
+segmentationGroup.add(segmentationAxis);
+
+segmentationOptic = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+segmentationOptic.position.set(0, 1.35, 0.25);
+segmentationOptic.scale.set(1.4, 1, 0.8);
+segmentationGroup.add(segmentationOptic);
+
+const chevronPath = new THREE.Shape();
+chevronPath.moveTo(0, 0); chevronPath.lineTo(0.08, 0.06); chevronPath.lineTo(0.16, 0); chevronPath.lineTo(0.08, -0.04); chevronPath.closePath();
+const somiteUnitGeo = new THREE.ExtrudeGeometry(chevronPath, { depth: 0.04, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.01, bevelThickness: 0.01 });
+somiteUnitGeo.center();
+somites = new THREE.InstancedMesh(somiteUnitGeo, new THREE.MeshStandardMaterial({ color: 0x39ff14, roughness: 0.4 }), 30); // 30 Diagnostic Somites
+
+for (let i = 0; i < 30; i++) {
+let t = 0.12 + (i / 30) * 0.75;
+let pos = notoCurve.getPoint(t);
+dummy.position.copy(pos);
+if (i % 2 === 0) { dummy.position.x += 0.09; dummy.rotation.set(0, 0, -Math.PI / 5); }
+else { dummy.position.x -= 0.09; dummy.rotation.set(0, 0, Math.PI / 5); }
+dummy.scale.set(0.85, 1.1, 1.3);
+dummy.updateMatrix();
+somites.setMatrixAt(i, dummy.matrix);
+}
+segmentationGroup.add(somites);
+segmentationGroup.userData = { idTag: "segmentationGroup" };
+bodyGroup.add(segmentationGroup);
+
+// 5. PHARYNGULA REALITY LAYER
+const pharyngulaGroup = new THREE.Group();
+pharMHB = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 24), new THREE.MeshStandardMaterial({ color: 0x00d4ff }));
+pharMHB.position.set(0, 1.25, 0.2);
+pharyngulaGroup.add(pharMHB);
+
+pharOtoliths = new THREE.Group();
+const otoA = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1 }));
+const otoP = otoA.clone(); otoA.position.set(0.18, 0.9, 0.1); otoP.position.set(0.18, 0.8, 0.08);
+pharOtoliths.add(otoA, otoP);
+pharyngulaGroup.add(pharOtoliths);
+
+pharYolkExt = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.2, 16), new THREE.MeshStandardMaterial({ color: 0xffb347, transparent: true, opacity: 0.85 }));
+pharYolkExt.position.set(0, -0.4, 0.3); pharYolkExt.rotation.z = Math.PI;
+pharyngulaGroup.add(pharYolkExt);
+
+pharHeartTube = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3), new THREE.MeshStandardMaterial({ color: 0xff0055, emissive: 0x220005 }));
+pharHeartTube.position.set(0.15, 0.4, 0.3); pharHeartTube.rotation.z = Math.PI/4;
+pharyngulaGroup.add(pharHeartTube);
+
+pharyngulaGroup.userData = { idTag: "pharyngulaGroup" };
+bodyGroup.add(pharyngulaGroup);
+
+// 6. HATCHING & LARVAL INTEGRATED SYSTEM
+const larvaGroup = new THREE.Group();
+const fishCurve = new THREE.CatmullRomCurve3([
+new THREE.Vector3(0, 1.6, 0.1), new THREE.Vector3(0.05, 0.9, 0.2),
+new THREE.Vector3(0, 0.1, 0.05), new THREE.Vector3(-0.05, -0.8, -0.1), new THREE.Vector3(0, -1.8, -0.2)
+]);
+
+fishBody = new THREE.Mesh(new THREE.TubeGeometry(fishCurve, 100, 0.15, 16, false), new THREE.MeshStandardMaterial({ color: 0x66ccff, transparent: true, opacity: 0.85 }));
+fishFinFold = new THREE.Mesh(new THREE.TubeGeometry(fishCurve, 100, 0.34, 12, false), new THREE.MeshPhysicalMaterial({ color: 0x00d4ff, transparent: true, opacity: 0.2, transmission: 0.95, depthWrite: false }));
+fishFinFold.scale.set(0.08, 1, 1.25);
+
+fishYolkSac = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 32), new THREE.MeshStandardMaterial({ color: 0xffb347, transparent: true, opacity: 0.9 }));
+fishYolkSac.position.set(0, 0.4, 0.2); fishYolkSac.scale.set(1, 1.5, 1);
+
+fishSwimBladder = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 24), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.9, opacity: 0.95 }));
+fishSwimBladder.position.set(0, 0.65, 0.3); fishSwimBladder.scale.set(1, 1.4, 0.9);
+
+hatchAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), new THREE.MeshStandardMaterial({ color: 0xff0044 }));
+hatchVentricle = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), new THREE.MeshStandardMaterial({ color: 0xcc0033 }));
+hatchAtrium.position.set(0.12, 0.48, 0.28); hatchVentricle.position.set(0.16, 0.42, 0.28);
+
+hatchFinPaddles = new THREE.Group();
+const finP = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.35, 16), new THREE.MeshStandardMaterial({ color: 0x99ccff, transparent: true, opacity: 0.7 }));
+finP.rotation.z = Math.PI/2; finP.scale.set(1, 1, 0.2);
+const finPL = finP.clone(); finPL.position.set(-0.32, 0.6, 0.15); finPL.rotation.y = -Math.PI/6;
+const finPR = finP.clone(); finPR.position.set(0.32, 0.6, 0.15); finPR.rotation.y = Math.PI/6;
+hatchFinPaddles.add(finPL, finPR);
+
+hatchJaw = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x4da6ff }));
+hatchJaw.position.set(0, 1.25, 0.35); hatchJaw.rotation.x = Math.PI/2;
+
+larvaGroup.add(fishBody, fishFinFold, fishYolkSac, fishSwimBladder, hatchAtrium, hatchVentricle, hatchFinPaddles, hatchJaw);
+larvaGroup.userData = { idTag: "larvaGroup" };
+bodyGroup.add(larvaGroup);
+
+// 7. ADULT TRUE TELEOST ARCHITECTURE
+adultGroup = new THREE.Group();
+
+// Zebra Striping Custom Shader Material (Exactly 5 Parallel Blue/Silver Rows)
+const zebraStripingMaterial = new THREE.ShaderMaterial({
+uniforms: {
+baseColor1: { value: new THREE.Color(0x0a1931) }, // Deep Metallic Blue
+baseColor2: { value: new THREE.Color(0xd9e2ec) } // Iridescent Silver/Gold
+},
+vertexShader: `
+varying vec3 vPosition;
+void main() {
+vPosition = position;
+gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`,
+fragmentShader: `
+varying vec3 vPosition;
+void main() {
+// Create 5 distinct spatial bands along the vertical body column (Y axis)
+float stripePattern = sin(vPosition.y * 18.0);
+vec3 finalColor = (stripePattern > 0.0) ? vec3(0.04, 0.11, 0.25) : vec3(0.88, 0.89, 0.93);
+gl_FragColor = vec4(finalColor, 1.0);
+}
+`
+});
+
+// Torpedo Elongated Spline Axis Mesh
+const adultShape = new THREE.CylinderGeometry(0.4, 0.05, 3.8, 32, 1, false);
+adultBody = new THREE.Mesh(adultShape, zebraStripingMaterial);
+adultBody.scale.set(1, 1, 0.6); // Laterally compressed profile
+adultGroup.add(adultBody);
+
+// Bony Rayed Separate Fins
+const rayFinMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.5, roughness: 0.4, transmission: 0.6, side: THREE.DoubleSide });
+
+adultDorsal = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 4), rayFinMat);
+adultDorsal.position.set(0, 0.6, 0.6); adultDorsal.rotation.set(-Math.PI/3, 0, 0); adultDorsal.scale.set(0.1, 1, 1);
+
+adultAnal = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 4), rayFinMat);
+adultAnal.position.set(0, -0.6, -0.5); adultAnal.rotation.set(Math.PI/4, 0, 0); adultAnal.scale.set(0.1, 1, 1);
+
+adultCaudal = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.9, 4), rayFinMat);
+adultCaudal.position.set(0, -1.9, 0); adultCaudal.rotation.set(0, 0, Math.PI); adultCaudal.scale.set(0.08, 1, 1.8);
+
+adultPectoralL = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 4), rayFinMat);
+adultPectoralL.position.set(-0.45, 1.0, -0.2); adultPectoralL.rotation.set(0, -Math.PI/4, -Math.PI/3);
+adultPectoralR = adultPectoralL.clone(); adultPectoralR.position.x = 0.45; adultPectoralR.rotation.y = Math.PI/4;
+
+adultPelvicL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.4, 4), rayFinMat);
+adultPelvicL.position.set(-0.25, 0.1, -0.4); adultPelvicL.rotation.set(0, 0, -Math.PI/6);
+adultPelvicR = adultPelvicL.clone(); adultPelvicR.position.x = 0.25; adultPelvicR.rotation.z = Math.PI/6;
+
+// CRITICAL HIERARCHY CORRECTION: Fins are child components added inside the aligned group
+adultGroup.add(adultDorsal, adultAnal, adultCaudal, adultPectoralL, adultPectoralR, adultPelvicL, adultPelvicR);
+
+// Reorient the unified adult asset horizontally along the viewport space
+adultGroup.rotation.x = Math.PI / 2;
+
+adultGroup.userData = { idTag: "adultGroup" };
+bodyGroup.add(adultGroup);
+
+// PATHWAY MONITORING RING
+signalingRing = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.46, 64), new THREE.MeshBasicMaterial({ color: 0x39ff14, side: THREE.DoubleSide, transparent: true, opacity: 0 }));
+signalingRing.rotation.x = Math.PI / 2;
+embryoGroup.add(signalingRing);
+}
+
+// --- COHERENT MORPH TRANSITION SWITCH ---
+function setStageSystem(stageName) {
+// Master Visibility Reset Loop
+bodyGroup.children.forEach(c => {
+c.visible = false;
+if(c.userData && (c.userData.idTag === "segmentationGroup" || c.userData.idTag === "pharyngulaGroup" || c.userData.idTag === "larvaGroup" || c.userData.idTag === "adultGroup")) {
+c.children.forEach(child => child.visible = false);
+}
+});
+
+// Target Group Resolution Extraction
+const segRef = bodyGroup.children.find(c => c.userData && c.userData.idTag === "segmentationGroup");
+const pharRef = bodyGroup.children.find(c => c.userData && c.userData.idTag === "pharyngulaGroup");
+const larvaRef = bodyGroup.children.find(c => c.userData && c.userData.idTag === "larvaGroup");
+const adultRef = bodyGroup.children.find(c => c.userData && c.userData.idTag === "adultGroup");
+
+document.getElementById("hud-chorion-status").innerText = "Optimal Range";
+document.getElementById("hud-chorion-status").style.color = "var(--accent-green)";
+
+switch(stageName) {
+case "zygote":
+zygote.visible = true; blastodiscCap.visible = true;
+break;
+case "cleavage":
+zygote.visible = true; cells.visible = true;
+break;
+case "blastula":
+zygote.visible = true; blastula.visible = true; ysl.visible = true; ysl.position.y = 0.3;
+break;
+case "gastrula":
+zygote.visible = true; blastula.visible = true; ysl.visible = true; ysl.position.y = -0.2;
+break;
+case "segmentation":
+zygote.visible = true;
+if(segRef) { segRef.visible = true; segRef.children.forEach(ch => ch.visible = true); }
+break;
+case "pharyngula":
+zygote.visible = true;
+if(segRef) { segRef.visible = true; segmentationAxis.visible = true; segmentationOptic.visible = true; somites.visible = true; }
+if(pharRef) { pharRef.visible = true; pharRef.children.forEach(ch => ch.visible = true); }
+break;
+case "hatching":
+case "larva":
+if(larvaRef) {
+larvaRef.visible = true; larvaRef.children.forEach(ch => ch.visible = true);
+if(stageName === "larva") {
+fishYolkSac.scale.set(0.4, 0.6, 0.4); fishYolkSac.position.set(0, 0.45, 0.12); // Marked Yolk Resorption
+hatchJaw.scale.set(1.4, 1.4, 1.4); // Expanded functional jaw
+hatchFinPaddles.scale.set(1.3, 1.3, 1.3);
+} else {
+fishYolkSac.scale.set(1, 1.5, 1); fishYolkSac.position.set(0, 0.4, 0.2);
+hatchJaw.scale.set(1, 1, 1);
+}
+}
+break;
+case "adult":
+if(adultRef) {
+adultRef.visible = true;
+adultRef.children.forEach(ch => ch.visible = true);
+}
+document.getElementById("hud-chorion-status").innerText = "Degraded / Dissolved";
+document.getElementById("hud-chorion-status").style.color = "var(--accent-pink)";
+break;
+}
+
+// Path Ring Intensities
+let currentStageData = developmentalStages[currentStageIndex];
+if(currentStageData.id >= 3) {
+signalingRing.material.opacity = 0.6;
+signalingRing.material.color.setHex(currentStageData.id === 8 ? 0xff007f : (currentStageData.id === 3 ? 0xff9900 : 0x39ff14));
+} else {
+signalingRing.material.opacity = 0.0;
+}
+
+// Chorion State Machine Scaling
+if(stageName === "adult" || stageName === "larva") { chorionMesh.visible = false; }
+else if (stageName === "hatching") { chorionMesh.visible = true; chorionMesh.material.opacity = 0.03; }
+else { chorionMesh.visible = true; chorionMesh.material.opacity = 0.15; }
+}
+
+function buildMicroEnvironmentSystem() {
+const totalParticles = 200;
+const geometry = new THREE.BufferGeometry();
+const positions = new Float32Array(totalParticles * 3);
+const driftVelocities = new Float32Array(totalParticles);
+
+for (let i = 0; i < totalParticles * 3; i += 3) {
+positions[i] = (Math.random() - 0.5) * 12;
+positions[i + 1] = (Math.random() - 0.5) * 12;
+positions[i + 2] = (Math.random() - 0.5) * 12;
+driftVelocities[i/3] = Math.random() * 0.012 + 0.003;
+}
+
+geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+particleSystem = new THREE.Points(geometry, new THREE.PointsMaterial({
+color: 0x00d4ff, size: 0.035, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending
+}));
+particleSystem.userData = { driftVelocity: driftVelocities };
+scene.add(particleSystem);
+}
+
+// --- SCREEN SPACE PROJECTIONS INTERFACE ---
+function renderScreenSpaceLabels(structures) {
+const container = document.getElementById('labels-overlay-container');
+container.innerHTML = '';
+
+const structuralAnchors = {
+"Chorion": {x: 0, y: 2.2, z: 0},
+"Blastodisc": {x: 0, y: 1.3, z: 0},
+"Yolk": {x: -0.5, y: -0.4, z: 0},
+"Blastomeres": {x: 0.3, y: 1.0, z: 0},
+"Yolk Syncytial Layer (YSL)": {x: 0, y: 0.4, z: 0},
+"Germ Ring": {x: 0.9, y: -0.2, z: 0},
+"Neural Tube": {x: 0.1, y: 0.8, z: 0.4},
+"Notochord": {x: -0.1, y: 0.2, z: 0.1},
+"Chevron Somites": {x: -0.4, y: -0.2, z: 0.2},
+"Optic Vesicle": {x: 0.0, y: 1.45, z: 0.3},
+"Midbrain-Hindbrain Boundary": {x: 0, y: 1.25, z: 0.25},
+"Otoliths": {x: 0.2, y: 0.85, z: 0.1},
+"Yolk Sac Extension": {x: 0, y: -0.5, z: 0.3},
+"Optic Lens": {x: 0.12, y: 1.35, z: 0.32},
+"Linear Heart Tube": {x: 0.2, y: 0.4, z: 0.3},
+"Pectoral Fin Paddles": {x: 0.4, y: 0.6, z: 0.2},
+"Cardiac Atrium": {x: 0.12, y: 0.52, z: 0.3},
+"Cardiac Ventricle": {x: 0.22, y: 0.38, z: 0.3},
+"Median Fin Fold": {x: -0.3, y: -1.2, z: -0.1},
+"Swim Bladder": {x: 0.0, y: 0.75, z: 0.35},
+"Functional Articulated Jaw": {x: 0, y: 1.25, z: 0.4},
+"Inflated Swim Bladder": {x: 0, y: 0.65, z: 0.35},
+"Intestinal Tract": {x: -0.05, y: 0.1, z: 0.1},
+"Pigmented Mobile Eyes": {x: 0.15, y: 1.1, z: 0.25},
+"Lateral Line Neuromasts": {x: -0.2, y: -0.3, z: 0.1},
+"Five Horizontal Stripes": {x: 0.0, y: 0.4, z: 0.2},
+"Ossified Vertebral Spine": {x: 0.0, y: -0.3, z: -0.05},
+"Dorsal Fin": {x: 0.6, y: 0.0, z: 0.6},
+"Anal Fin": {x: -0.6, y: 0.0, z: -0.5},
+"Homocercal Caudal Fin": {x: -1.9, y: 0.0, z: 0},
+"Paired Pelvic Fins": {x: 0.1, y: 0.3, z: -0.4}
+};
+
+structures.forEach((item) => {
+if(structuralAnchors[item]) {
+const div = document.createElement('div');
+div.className = 'embryo-3d-label';
+div.innerText = item;
+div.setAttribute('data-x', structuralAnchors[item].x);
+div.setAttribute('data-y', structuralAnchors[item].y);
+div.setAttribute('data-z', structuralAnchors[item].z);
+container.appendChild(div);
+}
+});
+}
+
+function updateLabelsProjection() {
+const container = document.getElementById('labels-overlay-container');
+const labels = container.children;
+
+for (let i = 0; i < labels.length; i++) {
+const el = labels[i];
+const x = parseFloat(el.getAttribute('data-x'));
+const y = parseFloat(el.getAttribute('data-y'));
+const z = parseFloat(el.getAttribute('data-z'));
+
+labelProjectorVector.set(x, y, z);
+
+// If checking adult stage labels, use local transform references coordinates relative to the horizontal parent rotation
+if (currentStageIndex === 8) {
+labelProjectorVector.applyMatrix4(bodyGroup.children.find(c => c.userData && c.userData.idTag === "adultGroup").matrixWorld);
+} else {
+labelProjectorVector.applyMatrix4(embryoGroup.matrixWorld);
+}
+
+labelProjectorVector.project(camera);
+
+if (labelProjectorVector.z > 1) { el.style.opacity = '0'; continue; }
+
+const displayX = (labelProjectorVector.x * 0.5 + 0.5) * window.innerWidth;
+const displayY = (labelProjectorVector.y * -0.5 + 0.5) * window.innerHeight;
+
+el.style.opacity = '1';
+el.style.transform = `translate(-50%, -50%) translate(${displayX}px,${displayY}px)`;
+}
+}
+
+function onWindowResize() {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// --- SIMULATION TICK ENGINE ---
+function animate() {
+requestAnimationFrame(animate);
+const clockTime = Date.now() * 0.001;
+
+if (embryoGroup) {
+// Smooth rotational tracking scan
+embryoGroup.rotation.y = Math.sin(clockTime * 0.1) * 0.45;
+embryoGroup.rotation.x = Math.cos(clockTime * 0.06) * 0.12;
+
+// Cardiac Pulse Rate Modulator Loop
+let heartRate = currentStageIndex === 5 ? 6.0 : (currentStageIndex >= 6 ? 11.0 : 0);
+if(heartRate > 0) {
+let scaleFactor = 1.0 + (Math.sin(clockTime * heartRate) * 0.08);
+if (pharHeartTube && pharHeartTube.visible) pharHeartTube.scale.set(scaleFactor, 1, scaleFactor);
+if (hatchAtrium && hatchAtrium.visible) {
+hatchAtrium.scale.set(scaleFactor, scaleFactor, scaleFactor);
+hatchVentricle.scale.set(1.5 - scaleFactor, 1.5 - scaleFactor, 1.5 - scaleFactor); // Alternating rhythmic cycle
+}
+}
+
+// Active Tail/Fin Sinusoidal Flexing
+if(currentStageIndex >= 6) {
+let waveFreq = currentStageIndex === 8 ? 4.5 : 2.5;
+let flexAmount = currentStageIndex === 8 ? 0.05 : 0.12;
+let flexZ = Math.sin(clockTime * waveFreq) * flexAmount;
+
+if(fishBody && fishBody.visible) { fishBody.rotation.z = flexZ; fishFinFold.rotation.z = flexZ; }
+
+// Unified and aligned swimming flexion calculations for the Adult stage
+if(adultGroup && adultGroup.visible) {
+adultGroup.rotation.y = flexZ; // Wiggle body group globally relative to viewport space matrix
+if (adultCaudal) {
+adultCaudal.position.z = -Math.sin(clockTime * waveFreq) * 0.15;
+}
+}
+}
+}
+
+if (particleSystem) {
+const positions = particleSystem.geometry.attributes.position.array;
+const frameSpeeds = particleSystem.userData.driftVelocity;
+for (let i = 1; i < positions.length; i += 3) {
+positions[i] -= frameSpeeds[Math.floor(i/3)];
+if (positions[i] < -6) positions[i] = 6;
+}
+particleSystem.geometry.attributes.position.needsUpdate = true;
+particleSystem.rotation.y += 0.0005;
+}
+
+updateLabelsProjection();
+renderer.render(scene, camera);
+}
+
+window.onload = initApp;
+</script>
+</body>
+</html>
